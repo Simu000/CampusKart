@@ -228,8 +228,36 @@ router.post('/', authenticate, async (req, res, next) => {
       imageUrls,
     } = req.body;
 
-    if (!title || !description || !categoryId || !itemCondition || !transactionType || quantity === undefined) {
+    const cleanTitle = typeof title === 'string' ? title.trim() : '';
+    const cleanDescription = typeof description === 'string' ? description.trim() : '';
+    const parsedCategoryId = Number(categoryId);
+    const qty = Number(quantity);
+
+    if (
+      !cleanTitle ||
+      !cleanDescription ||
+      categoryId === undefined ||
+      categoryId === null ||
+      categoryId === '' ||
+      !itemCondition ||
+      !transactionType ||
+      quantity === undefined ||
+      quantity === null ||
+      quantity === ''
+    ) {
       throw new BadRequestError('Required listing fields missing');
+    }
+
+    if (cleanTitle.length < 3 || cleanTitle.length > 150) {
+      throw new BadRequestError('Title must be between 3 and 150 characters');
+    }
+
+    if (cleanDescription.length < 10) {
+      throw new BadRequestError('Description must be at least 10 characters');
+    }
+
+    if (!Number.isInteger(parsedCategoryId) || parsedCategoryId <= 0) {
+      throw new BadRequestError('Please select a valid category');
     }
 
     const type = String(transactionType).trim().toUpperCase();
@@ -242,14 +270,23 @@ router.post('/', authenticate, async (req, res, next) => {
       throw new BadRequestError('Condition must be NEW, LIKE_NEW, GOOD, or FAIR');
     }
 
-    const catCheck = await pool.query('SELECT id FROM categories WHERE id = $1', [parseInt(categoryId, 10)]);
+    const catCheck = await pool.query(
+      'SELECT id FROM categories WHERE id = $1 AND active = TRUE',
+      [parsedCategoryId]
+    );
     if (catCheck.rows.length === 0) {
       throw new BadRequestError('Selected category does not exist');
     }
 
-    let parsedPrice = type === 'LEND' ? 0.0 : parseFloat(price || 0);
-    if (type !== 'LEND' && parsedPrice <= 0) {
-      throw new BadRequestError('Price must be greater than zero');
+    let parsedPrice = 0.0;
+    if (type !== 'LEND') {
+      if (price === undefined || price === null || String(price).trim() === '') {
+        throw new BadRequestError('Price must be greater than zero');
+      }
+      parsedPrice = Number(price);
+      if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+        throw new BadRequestError('Price must be greater than zero');
+      }
     }
 
     let parsedBasis = 'NONE';
@@ -260,9 +297,22 @@ router.post('/', authenticate, async (req, res, next) => {
       }
     }
 
-    const qty = parseInt(quantity, 10);
-    if (qty <= 0) {
-      throw new BadRequestError('Quantity must be greater than zero');
+    if (!Number.isInteger(qty) || qty <= 0) {
+      throw new BadRequestError('Quantity must be a whole number greater than zero');
+    }
+
+    const cleanImageUrl = typeof imageUrl === 'string' && imageUrl.trim() ? imageUrl.trim() : null;
+    if (cleanImageUrl) {
+      let validUrl = false;
+      try {
+        const u = new URL(cleanImageUrl);
+        validUrl = ['http:', 'https:'].includes(u.protocol);
+      } catch {
+        validUrl = false;
+      }
+      if (!validUrl) {
+        throw new BadRequestError('Image URL must be a valid http or https URL');
+      }
     }
 
     const insertResult = await pool.query(
@@ -273,15 +323,15 @@ router.post('/', authenticate, async (req, res, next) => {
        RETURNING *`,
       [
         req.userId,
-        parseInt(categoryId, 10),
-        title.trim(),
-        description.trim(),
+        parsedCategoryId,
+        cleanTitle,
+        cleanDescription,
         condition,
         type,
         qty,
         parsedPrice,
         parsedBasis,
-        imageUrl ? imageUrl.trim() : null,
+        cleanImageUrl,
       ]
     );
 

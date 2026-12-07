@@ -430,11 +430,11 @@ export function Sell() {
     title: '',
     categoryId: '',
     description: '',
-    itemCondition: 'GOOD',
+    itemCondition: '',
     transactionType: 'SELL',
-    quantity: 1,
+    quantity: '',
     price: '',
-    priceBasis: 'PER_DAY',
+    priceBasis: '',
     imageUrl: '',
   });
 
@@ -446,18 +446,35 @@ export function Sell() {
   useEffect(() => {
     api('/categories').then((c) => {
       setCats(c);
-      if (c[0]) setF((prev) => ({ ...prev, categoryId: c[0].id }));
     });
   }, []);
 
   const up = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
   const handleFileChange = (e) => {
-    const files = Array.from(e.target.files);
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    const maxBytes = 5 * 1024 * 1024;
+    for (const file of files) {
+      if (!allowedTypes.includes(file.type)) {
+        setError('Invalid image format. Only JPG, PNG, and WEBP files are allowed.');
+        return;
+      }
+      if (file.size > maxBytes) {
+        setError(`"${file.name}" exceeds the 5MB per-image limit.`);
+        return;
+      }
+    }
+
     if (selectedFiles.length + files.length > 5) {
-      alert('You can upload a maximum of 5 images per listing.');
+      setError('You can upload a maximum of 5 images per listing.');
       return;
     }
+
+    setError('');
     const updated = [...selectedFiles, ...files].slice(0, 5);
     setSelectedFiles(updated);
     setFilePreviews(updated.map((file) => URL.createObjectURL(file)));
@@ -485,18 +502,80 @@ export function Sell() {
   const submit = async (e) => {
     e.preventDefault();
     setError('');
+
+    const title = f.title.trim();
+    const description = f.description.trim();
+    const imageUrl = f.imageUrl.trim();
+    const qty = Number(f.quantity);
+
+    if (title.length < 3 || title.length > 150) {
+      setError('Please enter a product title (3 to 150 characters).');
+      return;
+    }
+    if (!f.categoryId) {
+      setError('Please select a category.');
+      return;
+    }
+    if (description.length < 10) {
+      setError('Please enter a description with campus pickup details (at least 10 characters).');
+      return;
+    }
+    if (!f.itemCondition) {
+      setError('Please select the item condition.');
+      return;
+    }
+    if (!String(f.quantity).trim() || !Number.isInteger(qty) || qty < 1) {
+      setError('Please enter a valid quantity of at least 1.');
+      return;
+    }
+    if (!['SELL', 'RENT', 'LEND'].includes(f.transactionType)) {
+      setError('Please select a transaction type.');
+      return;
+    }
+    if (f.transactionType !== 'LEND') {
+      const price = Number(f.price);
+      if (!String(f.price).trim() || !Number.isFinite(price) || price <= 0) {
+        setError('Please enter a valid price greater than 0.');
+        return;
+      }
+    }
+    if (f.transactionType === 'RENT' && !['PER_DAY', 'PER_WEEK', 'PER_MONTH'].includes(f.priceBasis)) {
+      setError('Please select a rental pricing basis.');
+      return;
+    }
+    if (selectedFiles.length === 0 && !imageUrl) {
+      setError('Please upload at least 1 product photo or provide an image URL.');
+      return;
+    }
+    if (imageUrl) {
+      try {
+        const parsed = new URL(imageUrl);
+        if (!['http:', 'https:'].includes(parsed.protocol)) {
+          throw new Error('Invalid protocol');
+        }
+      } catch {
+        setError('Please enter a valid http/https image URL.');
+        return;
+      }
+    }
+
     setSubmitting(true);
+    let created = null;
     try {
       const payload = {
-        ...f,
+        title,
         categoryId: Number(f.categoryId),
-        quantity: Number(f.quantity),
-        price: f.transactionType === 'LEND' ? 0 : Number(f.price || 0),
+        description,
+        itemCondition: f.itemCondition,
+        transactionType: f.transactionType,
+        quantity: qty,
+        price: f.transactionType === 'LEND' ? 0 : Number(f.price),
         priceBasis: f.transactionType === 'RENT' ? f.priceBasis : 'NONE',
+        imageUrl: imageUrl || null,
       };
 
       // 1. Create the listing
-      const created = await api('/listings', { method: 'POST', body: payload });
+      created = await api('/listings', { method: 'POST', body: payload });
 
       // 2. Upload any selected photo files
       if (selectedFiles.length > 0) {
@@ -509,6 +588,9 @@ export function Sell() {
 
       nav('/listing/' + created.id);
     } catch (err) {
+      if (created?.id) {
+        await api('/listings/' + created.id, { method: 'DELETE' }).catch(() => {});
+      }
       setError(err.message);
     } finally {
       setSubmitting(false);
@@ -518,12 +600,14 @@ export function Sell() {
   return (
     <form className="form" onSubmit={submit}>
       <h1>List an Item for Campus Exchange</h1>
-      <p className="muted">Fill out the details below to offer your product to peers on campus.</p>
+      <p className="muted">All fields marked * are required so students get accurate listing details.</p>
 
       <label>
-        Product Title
+        Product Title *
         <input
           required
+          minLength={3}
+          maxLength={150}
           placeholder="e.g. Arduino Uno R3, Scientific Calculator fx-991EX"
           value={f.title}
           onChange={up('title')}
@@ -531,8 +615,9 @@ export function Sell() {
       </label>
 
       <label>
-        Category
-        <select value={f.categoryId} onChange={up('categoryId')}>
+        Category *
+        <select required value={f.categoryId} onChange={up('categoryId')}>
+          <option value="" disabled>Select a category...</option>
           {cats.map((c) => (
             <option key={c.id} value={c.id}>{c.name}</option>
           ))}
@@ -540,9 +625,10 @@ export function Sell() {
       </label>
 
       <label>
-        Description & Campus Pickup Details
+        Description & Campus Pickup Details *
         <textarea
           required
+          minLength={10}
           rows={4}
           placeholder="Describe the condition, included parts, and preferred meetup spot (e.g. Central Library, Engineering Block)."
           value={f.description}
@@ -552,8 +638,9 @@ export function Sell() {
 
       <div className="grid2">
         <label>
-          Item Condition
-          <select value={f.itemCondition} onChange={up('itemCondition')}>
+          Item Condition *
+          <select required value={f.itemCondition} onChange={up('itemCondition')}>
+            <option value="" disabled>Select condition...</option>
             <option value="NEW">New (Unopened)</option>
             <option value="LIKE_NEW">Like New</option>
             <option value="GOOD">Good</option>
@@ -561,12 +648,20 @@ export function Sell() {
           </select>
         </label>
         <label>
-          Quantity Available
-          <input type="number" min="1" required value={f.quantity} onChange={up('quantity')} />
+          Quantity Available *
+          <input
+            type="number"
+            min="1"
+            step="1"
+            required
+            placeholder="1"
+            value={f.quantity}
+            onChange={up('quantity')}
+          />
         </label>
       </div>
 
-      <label>Transaction Type</label>
+      <label>Transaction Type *</label>
       <div className="pills">
         {[
           ['SELL', 'Sell Permanently'],
@@ -587,7 +682,7 @@ export function Sell() {
       {f.transactionType !== 'LEND' && (
         <div className="grid2">
           <label>
-            Price (₹ INR)
+            Price (₹ INR) *
             <input
               type="number"
               min="1"
@@ -600,8 +695,9 @@ export function Sell() {
           </label>
           {f.transactionType === 'RENT' && (
             <label>
-              Rental Pricing Basis
-              <select value={f.priceBasis} onChange={up('priceBasis')}>
+              Rental Pricing Basis *
+              <select required value={f.priceBasis} onChange={up('priceBasis')}>
+                <option value="" disabled>Select rental period...</option>
                 <option value="PER_DAY">per day</option>
                 <option value="PER_WEEK">per week</option>
                 <option value="PER_MONTH">per month</option>
@@ -612,7 +708,7 @@ export function Sell() {
       )}
 
       <div>
-        <label>Upload Photos (Up to 5 images)</label>
+        <label>Upload Photos * (At least 1 photo or Image URL required, up to 5)</label>
         <div className="upload-zone" onClick={() => fileInputRef.current?.click()}>
           <p style={{ fontWeight: 600, color: 'var(--ink-700)' }}>Click to upload photo files</p>
           <p className="muted" style={{ fontSize: '0.8rem' }}>Supports JPG, PNG, WEBP up to 5MB each</p>
@@ -640,9 +736,10 @@ export function Sell() {
       </div>
 
       <label>
-        Or paste an Image URL (Optional)
+        Or paste an Image URL (required if no photo uploaded)
         <input
           type="url"
+          required={selectedFiles.length === 0}
           placeholder="https://images.unsplash.com/..."
           value={f.imageUrl}
           onChange={up('imageUrl')}

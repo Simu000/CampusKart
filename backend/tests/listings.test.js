@@ -121,4 +121,85 @@ describe('Marketplace Listings & Search APIs', () => {
     assert.equal(searchRes.body.success, true);
     assert.ok(Array.isArray(searchRes.body.data.items || searchRes.body.data.content));
   });
+
+  test('POST /api/v1/listings — Rejects whitespace-only title or short spam description', async () => {
+    const res = await request(app)
+      .post('/api/v1/listings')
+      .set('Authorization', `Bearer ${verifiedSeller.token}`)
+      .send({
+        title: '   ',
+        description: 'Valid description with enough details',
+        categoryId,
+        itemCondition: 'GOOD',
+        transactionType: 'SELL',
+        quantity: 1,
+        price: 100,
+      });
+
+    assert.equal(res.status, 400);
+    assert.equal(res.body.success, false);
+
+    const shortDescRes = await request(app)
+      .post('/api/v1/listings')
+      .set('Authorization', `Bearer ${verifiedSeller.token}`)
+      .send({
+        title: 'Valid Title',
+        description: 'hi',
+        categoryId,
+        itemCondition: 'GOOD',
+        transactionType: 'SELL',
+        quantity: 1,
+        price: 100,
+      });
+
+    assert.equal(shortDescRes.status, 400);
+    assert.match(shortDescRes.body.message, /at least 10 characters/i);
+  });
+
+  test('POST /api/v1/listings — Rejects invalid quantity, missing rental basis, or bad imageUrl', async () => {
+    const badQty = await request(app)
+      .post('/api/v1/listings')
+      .set('Authorization', `Bearer ${verifiedSeller.token}`)
+      .send({
+        title: 'Valid Title',
+        description: 'Valid description with enough details',
+        categoryId,
+        itemCondition: 'GOOD',
+        transactionType: 'SELL',
+        quantity: 'abc',
+        price: 100,
+      });
+    assert.equal(badQty.status, 400);
+
+    const badRent = await request(app)
+      .post('/api/v1/listings')
+      .set('Authorization', `Bearer ${verifiedSeller.token}`)
+      .send({
+        title: 'Valid Rental Item',
+        description: 'Valid description with enough details',
+        categoryId,
+        itemCondition: 'GOOD',
+        transactionType: 'RENT',
+        quantity: 1,
+        price: 50,
+      });
+    assert.equal(badRent.status, 400);
+    assert.match(badRent.body.message, /rental pricing basis/i);
+
+    const badImg = await request(app)
+      .post('/api/v1/listings')
+      .set('Authorization', `Bearer ${verifiedSeller.token}`)
+      .send({
+        title: 'Valid Item With Bad URL',
+        description: 'Valid description with enough details',
+        categoryId,
+        itemCondition: 'GOOD',
+        transactionType: 'SELL',
+        quantity: 1,
+        price: 100,
+        imageUrl: 'not-a-valid-url',
+      });
+    assert.equal(badImg.status, 400);
+    assert.match(badImg.body.message, /valid http or https url/i);
+  });
 });
