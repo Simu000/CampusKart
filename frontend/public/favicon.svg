@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="campusBg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#dc2626" />
+      <stop offset="100%" stop-color="#991b1b" />
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded app icon badge -->
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#campusBg)" />
+
+  <!-- Graduation cap (campus) -->
+  <path d="M32 9L52 17L32 25L12 17L32 9Z" fill="#ffffff" />
+  <path d="M49 18.2V26.5" stroke="#fbbf24" stroke-width="2.6" stroke-linecap="round" />
+  <circle cx="49" cy="28" r="2.2" fill="#fbbf24" />
+
+  <!-- Marketplace tote bag -->
+  <path
+    d="M18.5 28.5H45.5L48.5 50.2C48.8 52.8 46.8 55 44.2 55H19.8C17.2 55 15.2 52.8 15.5 50.2L18.5 28.5Z"
+    fill="#ffffff"
+  />
+
+  <!-- Bag handle cutout -->
+  <path
+    d="M25.5 34.5C25.5 38.8 38.5 38.8 38.5 34.5"
+    stroke="#b91c1c"
+    stroke-width="3.4"
+    stroke-linecap="round"
+  />
+</svg>
