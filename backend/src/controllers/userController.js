@@ -1,34 +1,11 @@
-const path = require('path');
-const fs = require('fs');
-const multer = require('multer');
-const { v4: uuidv4 } = require('uuid');
 const userRepository = require('../repositories/userRepository');
 const listingRepository = require('../repositories/listingRepository');
 const { toUserSummaryDto, toPublicProfileDto } = require('../dtos/userDto');
 const { toListingDto } = require('../dtos/listingDto');
-const { NotFoundError, BadRequestError } = require('../middleware/errors');
+const { NotFoundError } = require('../middleware/errors');
+const { createImageUpload, uploadImageBuffer } = require('../services/cloudinary');
 
-const uploadsDir = path.resolve(process.env.UPLOADS_DIR || 'uploads', 'profiles');
-if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadsDir),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
-    cb(null, `${uuidv4()}${ext}`);
-  },
-});
-
-const uploadProfilePhoto = multer({
-  storage,
-  limits: { fileSize: parseInt(process.env.MAX_FILE_SIZE_MB || '5', 10) * 1024 * 1024 },
-  fileFilter: (req, file, cb) => {
-    const allowed = ['.jpg', '.jpeg', '.png', '.webp'];
-    const ext = path.extname(file.originalname).toLowerCase();
-    if (allowed.includes(ext)) cb(null, true);
-    else cb(new BadRequestError('Invalid image format. Allowed: JPG, PNG, WEBP'));
-  },
-}).single('photo');
+const uploadProfilePhoto = createImageUpload('photo');
 
 async function getMe(req, res, next) {
   try {
@@ -49,7 +26,8 @@ async function updateMe(req, res, next) {
 
       let profileImageUrl = null;
       if (req.file) {
-        profileImageUrl = `/uploads/profiles/${req.file.filename}`;
+        const uploaded = await uploadImageBuffer(req.file.buffer, { subfolder: 'profiles' });
+        profileImageUrl = uploaded.url;
       }
 
       const updated = await userRepository.updateProfile(req.userId, {

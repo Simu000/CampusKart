@@ -170,14 +170,20 @@ const ILLUSTRATIONS = {
 </svg>`,
 };
 
-function ensureIllustrations() {
+function ensureIllustrations({ onlyMissing = false } = {}) {
   if (!fs.existsSync(LISTINGS_DIR)) {
     fs.mkdirSync(LISTINGS_DIR, { recursive: true });
   }
+  let written = 0;
   for (const [filename, svg] of Object.entries(ILLUSTRATIONS)) {
-    fs.writeFileSync(path.join(LISTINGS_DIR, filename), svg.trim(), 'utf8');
+    const targetPath = path.join(LISTINGS_DIR, filename);
+    if (onlyMissing && fs.existsSync(targetPath)) continue;
+    fs.writeFileSync(targetPath, svg.trim(), 'utf8');
+    written++;
   }
-  console.log(`   ✓ Generated ${Object.keys(ILLUSTRATIONS).length} product illustrations in uploads/listings/`);
+  if (!onlyMissing || written > 0) {
+    console.log(`   ✓ Generated ${written} product illustrations in uploads/listings/`);
+  }
 }
 
 module.exports = { ensureIllustrations };

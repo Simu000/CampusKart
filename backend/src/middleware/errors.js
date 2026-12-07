@@ -37,6 +37,14 @@ class ConflictError extends ApiError {
 }
 
 function errorHandler(err, req, res, next) {
+  if (err.code === 'LIMIT_FILE_SIZE') {
+    const maxMb = process.env.MAX_FILE_SIZE_MB || '5';
+    return res.status(400).json({
+      success: false,
+      message: `Image too large. Maximum allowed size is ${maxMb}MB.`,
+    });
+  }
+
   const status = err.status || err.statusCode || 500;
   const message = err.message || 'Internal server error';
 

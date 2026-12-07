@@ -2,45 +2,20 @@
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
-const multer = require('multer');
-const { v4: uuidv4 } = require('uuid');
 const pool = require('../db/pool');
 const { authenticate } = require('../middleware/auth');
 const { NotFoundError, BadRequestError, UnauthorizedError, ConflictError } = require('../middleware/errors');
+const {
+  createImageUpload,
+  uploadImageBuffer,
+  isCloudinaryStorageKey,
+  deleteCloudinaryImage,
+} = require('../services/cloudinary');
 
 const router = express.Router();
 
-// ── Multer setup for local image storage ──────────────────────────────────────
-const uploadsDir = path.resolve(process.env.UPLOADS_DIR || 'uploads', 'listings');
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
-}
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadsDir);
-  },
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
-    cb(null, `${uuidv4()}${ext}`);
-  },
-});
-
-const upload = multer({
-  storage,
-  limits: {
-    fileSize: parseInt(process.env.MAX_FILE_SIZE_MB || '5', 10) * 1024 * 1024,
-  },
-  fileFilter: (req, file, cb) => {
-    const allowedExtensions = ['.jpg', '.jpeg', '.png', '.webp'];
-    const ext = path.extname(file.originalname).toLowerCase();
-    if (allowedExtensions.includes(ext)) {
-      cb(null, true);
-    } else {
-      cb(new BadRequestError('Invalid image format. Allowed formats: JPG, JPEG, PNG, WEBP'));
-    }
-  },
-});
+// ── Multer memory upload for Cloudinary ───────────────────────────────────────
+const upload = createImageUpload('file');
 
 // ── Helper: Map raw listing row to ListingResponseDto ─────────────────────────
 async function toListingDto(listing) {
@@ -341,7 +316,7 @@ router.post('/', authenticate, async (req, res, next) => {
 });
 
 // ── POST /api/v1/listings/:id/images — Upload photo ───────────────────────────
-router.post('/:id/images', authenticate, upload.single('file'), async (req, res, next) => {
+router.post('/:id/images', authenticate, upload, async (req, res, next) => {
   try {
     const listing = await fetchListingById(req.params.id);
     if (!listing) throw new NotFoundError('Listing not found');
@@ -358,7 +333,6 @@ router.post('/:id/images', authenticate, upload.single('file'), async (req, res,
     const maxPhotos = parseInt(process.env.MAX_IMAGES_PER_LISTING || '5', 10);
 
     if (count >= maxPhotos) {
-      if (req.file) fs.unlinkSync(req.file.path);
       throw new BadRequestError(`Maximum ${maxPhotos} photos allowed per listing`);
     }
 
@@ -366,8 +340,9 @@ router.post('/:id/images', authenticate, upload.single('file'), async (req, res,
       throw new BadRequestError('No image file uploaded');
     }
 
-    const storageKey = `listings/${req.file.filename}`;
-    const imageUrl = `/uploads/${storageKey}`;
+    const { url: imageUrl, publicId: storageKey } = await uploadImageBuffer(req.file.buffer, {
+      subfolder: 'listings',
+    });
     const isPrimary = count === 0;
 
     await pool.query(
@@ -416,13 +391,17 @@ router.delete('/:id/images/:imageId', authenticate, async (req, res, next) => {
       throw new NotFoundError('Image not found on this listing');
     }
 
-    // Try deleting physical file
-    try {
-      const filePath = path.resolve(process.env.UPLOADS_DIR || 'uploads', image.storage_key);
-      if (fs.existsSync(filePath)) {
-        fs.unlinkSync(filePath);
-      }
-    } catch (_) {}
+    // Delete from Cloudinary or legacy local uploads
+    if (isCloudinaryStorageKey(image.storage_key)) {
+      await deleteCloudinaryImage(image.storage_key);
+    } else {
+      try {
+        const filePath = path.resolve(process.env.UPLOADS_DIR || 'uploads', image.storage_key);
+        if (fs.existsSync(filePath)) {
+          fs.unlinkSync(filePath);
+        }
+      } catch (_) {}
+    }
 
     await pool.query('DELETE FROM listing_images WHERE id = $1', [image.id]);
 

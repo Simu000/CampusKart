@@ -9,6 +9,7 @@ const fs = require("fs");
 
 const pool = require("./db/pool");
 const { connectMongo } = require("./db/mongo");
+const { ensureIllustrations } = require("./db/illustrations");
 const { errorHandler } = require("./middleware/errors");
 const { startRequestExpiryJob } = require("./jobs/requestExpiry");
 const {
@@ -37,6 +38,7 @@ const uploadsDir = path.resolve(process.env.UPLOADS_DIR || "uploads");
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
+ensureIllustrations({ onlyMissing: true });
 
 // ── Global Middleware ─────────────────────────────────────────────────────────
 const allowedOrigins = (process.env.FRONTEND_URL || "http://localhost:5173")
