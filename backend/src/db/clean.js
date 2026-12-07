@@ -1,9 +1,12 @@
-// src/db/clean.js — Wipes all dummy/demo data while preserving category taxonomy
+// src/db/clean.js — Wipes all data from PostgreSQL and MongoDB while preserving category taxonomy
 require('dotenv').config();
 const pool = require('./pool');
+const { connectMongo, mongoose } = require('./mongo');
+const Conversation = require('../models/Conversation');
+const Message = require('../models/Message');
 
-async function clean() {
-  console.log('🧹 Cleaning database: removing all dummy data...');
+async function clean({ closeConnections = true } = {}) {
+  console.log('🧹 Cleaning database: removing all existing data...');
   const client = await pool.connect();
 
   try {
@@ -32,7 +35,7 @@ async function clean() {
         users
       RESTART IDENTITY CASCADE;
     `);
-    console.log('   ✓ Truncated users, listings, requests, tokens, notifications, and logs');
+    console.log('   ✓ Truncated PostgreSQL users, listings, requests, tokens, notifications, reports, and logs');
 
     // 3. Ensure the standard categories exist
     await client.query(`
@@ -50,19 +53,35 @@ async function clean() {
     console.log('   ✓ Verified category taxonomy');
 
     await client.query('COMMIT');
-    console.log('✨ Database wipe completed successfully. Ready for fresh, real user data!');
+
+    // 4. Wipe MongoDB conversations and messages
+    await connectMongo();
+    if (mongoose.connection.readyState === 1) {
+      await Message.deleteMany({});
+      await Conversation.deleteMany({});
+      console.log('   ✓ Wiped MongoDB conversations and messages collections');
+    } else {
+      console.warn('   ⚠️  MongoDB not connected; skipped MongoDB cleanup');
+    }
+
+    console.log('✨ Database wipe completed successfully!');
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('❌ Database cleanup failed:', err.message);
     throw err;
   } finally {
     client.release();
-    await pool.end();
+    if (closeConnections) {
+      if (mongoose.connection.readyState === 1) {
+        await mongoose.disconnect();
+      }
+      await pool.end();
+    }
   }
 }
 
 if (require.main === module) {
-  clean().catch(() => process.exit(1));
+  clean({ closeConnections: true }).catch(() => process.exit(1));
 }
 
 module.exports = clean;
