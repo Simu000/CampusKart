@@ -145,6 +145,7 @@ module.exports = {
   app,
   pool,
   request,
+  ensureServer,
   createTestUser,
   cleanupUser,
 };

@@ -4,9 +4,27 @@ import { api, conditionText, priceText } from './api';
 import { useAuth } from './auth.jsx';
 import ReportModal from './components/ReportModal.jsx';
 import { blockApi } from './services/adminApi.js';
+import { chatSocket } from './services/chatSocket.js';
 
 const Err = ({ msg }) => (msg ? <p className="error" role="alert">{msg}</p> : null);
 const Tag = ({ t }) => <span className={'tag tag-' + t}>{t}</span>;
+
+function IconCheck() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="20 6 9 17 4 12" />
+    </svg>
+  );
+}
+
+function IconClose() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+      <line x1="18" y1="6" x2="6" y2="18" />
+      <line x1="6" y1="6" x2="18" y2="18" />
+    </svg>
+  );
+}
 
 function Card({ l }) {
   const thumb = l.imageUrl || (l.images && l.images.length > 0 ? l.images[0] : null);
@@ -333,12 +351,12 @@ export function ListingDetail() {
           <p className="muted">Campus Seller</p>
           <Link to={`/profile/${l.sellerId}`} className="seller-name" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
             <span>{l.sellerName}</span>
-            <span style={{ fontSize: '0.85rem', color: 'var(--brand-600)' }}>View Profile →</span>
+            <span style={{ fontSize: '0.85rem', color: 'var(--brand-600)' }}>View Profile</span>
           </Link>
         </div>
 
         {mine ? (
-          <div className="mine-actions" style={{ background: '#f1f5f9', padding: '16px', borderRadius: '10px' }}>
+          <div className="mine-actions">
             <p className="muted" style={{ marginBottom: '10px' }}>This is your listing.</p>
             <div style={{ display: 'flex', gap: '10px' }}>
               <Link to={`/edit-listing/${l.id}`} className="btn">Edit Listing</Link>
@@ -410,7 +428,7 @@ export function ListingDetail() {
             listingId={l.id}
             targetTitle={l.title}
             onClose={() => setShowReport(false)}
-            onSuccess={() => alert('Report submitted. Thank you for helping keep campus exchange safe.')}
+            onSuccess={() => alert('Report submitted. Thank you for helping keep CampusKart safe.')}
           />
         )}
       </div>
@@ -440,6 +458,7 @@ export function Sell() {
 
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [filePreviews, setFilePreviews] = useState([]);
+  const [photoMissing, setPhotoMissing] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -449,7 +468,10 @@ export function Sell() {
     });
   }, []);
 
-  const up = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const up = (k) => (e) => {
+    if (k === 'imageUrl') setPhotoMissing(false);
+    setF({ ...f, [k]: e.target.value });
+  };
 
   const handleFileChange = (e) => {
     const files = Array.from(e.target.files || []);
@@ -461,6 +483,10 @@ export function Sell() {
     for (const file of files) {
       if (!allowedTypes.includes(file.type)) {
         setError('Invalid image format. Only JPG, PNG, and WEBP files are allowed.');
+        return;
+      }
+      if (file.size <= 0) {
+        setError(`"${file.name}" is empty. Please choose a valid image file.`);
         return;
       }
       if (file.size > maxBytes) {
@@ -475,6 +501,7 @@ export function Sell() {
     }
 
     setError('');
+    setPhotoMissing(false);
     const updated = [...selectedFiles, ...files].slice(0, 5);
     setSelectedFiles(updated);
     setFilePreviews(updated.map((file) => URL.createObjectURL(file)));
@@ -502,6 +529,7 @@ export function Sell() {
   const submit = async (e) => {
     e.preventDefault();
     setError('');
+    setPhotoMissing(false);
 
     const title = f.title.trim();
     const description = f.description.trim();
@@ -512,6 +540,11 @@ export function Sell() {
       setError('Please enter a product title (3 to 150 characters).');
       return;
     }
+    const alnumTitle = title.replace(/[^a-zA-Z0-9]/g, '');
+    if (alnumTitle.length < 3 || /^([a-zA-Z0-9])\1+$/.test(alnumTitle)) {
+      setError('Please enter a meaningful product title (avoid repeated characters or symbols only).');
+      return;
+    }
     if (!f.categoryId) {
       setError('Please select a category.');
       return;
@@ -520,12 +553,18 @@ export function Sell() {
       setError('Please enter a description with campus pickup details (at least 10 characters).');
       return;
     }
+    const alnumDesc = description.replace(/[^a-zA-Z0-9]/g, '');
+    const words = description.split(/\s+/).filter(Boolean);
+    if (alnumDesc.length < 8 || words.length < 2 || /^([a-zA-Z0-9])\1+$/.test(alnumDesc)) {
+      setError('Please provide a clear description with at least two words and pickup details.');
+      return;
+    }
     if (!f.itemCondition) {
       setError('Please select the item condition.');
       return;
     }
     if (!String(f.quantity).trim() || !Number.isInteger(qty) || qty < 1) {
-      setError('Please enter a valid quantity of at least 1.');
+      setError('Please enter a valid whole-number quantity of at least 1.');
       return;
     }
     if (!['SELL', 'RENT', 'LEND'].includes(f.transactionType)) {
@@ -544,6 +583,7 @@ export function Sell() {
       return;
     }
     if (selectedFiles.length === 0 && !imageUrl) {
+      setPhotoMissing(true);
       setError('Please upload at least 1 product photo or provide an image URL.');
       return;
     }
@@ -599,8 +639,8 @@ export function Sell() {
 
   return (
     <form className="form" onSubmit={submit}>
-      <h1>List an Item for Campus Exchange</h1>
-      <p className="muted">All fields marked * are required so students get accurate listing details.</p>
+      <h1>List an Item on CampusKart</h1>
+      <p className="muted">All fields are required before posting so listings stay accurate and spam-free.</p>
 
       <label>
         Product Title *
@@ -672,7 +712,12 @@ export function Sell() {
             type="button"
             key={v}
             className={'pill' + (f.transactionType === v ? ' on' : '')}
-            onClick={() => setF({ ...f, transactionType: v })}
+            onClick={() => setF({
+              ...f,
+              transactionType: v,
+              price: v === 'LEND' ? '' : f.price,
+              priceBasis: v === 'RENT' ? f.priceBasis : '',
+            })}
           >
             {l}
           </button>
@@ -709,7 +754,7 @@ export function Sell() {
 
       <div>
         <label>Upload Photos * (At least 1 photo or Image URL required, up to 5)</label>
-        <div className="upload-zone" onClick={() => fileInputRef.current?.click()}>
+        <div className={`upload-zone${photoMissing ? ' upload-missing' : ''}`} onClick={() => fileInputRef.current?.click()}>
           <p style={{ fontWeight: 600, color: 'var(--ink-700)' }}>Click to upload photo files</p>
           <p className="muted" style={{ fontSize: '0.8rem' }}>Supports JPG, PNG, WEBP up to 5MB each</p>
           <input
@@ -727,7 +772,9 @@ export function Sell() {
             {filePreviews.map((src, i) => (
               <div key={i} className="upload-preview">
                 <img src={src} alt={`Preview ${i + 1}`} />
-                <button type="button" className="remove-btn" onClick={() => removeFile(i)}>✕</button>
+                <button type="button" className="remove-btn" aria-label="Remove image" onClick={() => removeFile(i)}>
+                  <IconClose />
+                </button>
                 {i === 0 && <span className="primary-tag">Primary</span>}
               </div>
             ))}
@@ -851,7 +898,7 @@ export function PublicProfile() {
           reportedUserId={id}
           targetTitle={profile.fullName}
           onClose={() => setShowReport(false)}
-          onSuccess={() => alert('Report submitted. Thank you for helping keep campus exchange safe.')}
+          onSuccess={() => alert('Report submitted. Thank you for helping keep CampusKart safe.')}
         />
       )}
 
@@ -1025,7 +1072,7 @@ export function Requests() {
                 <p className="muted">
                   {tab === 'received' ? `Buyer: ${r.buyerName}` : `Seller: ${r.sellerName}`} · Qty: {r.quantity} · Status: <span className={'status-' + r.status}>{r.status}</span>
                 </p>
-                {r.note && <p className="muted" style={{ fontStyle: 'italic', color: '#334155', marginTop: '4px' }}>"{r.note}"</p>}
+                {r.note && <p className="req-note">"{r.note}"</p>}
               </div>
               <div className="req-acts">
                 {tab === 'received' && r.status === 'PENDING' && (
@@ -1037,8 +1084,8 @@ export function Requests() {
                 {r.status === 'ACCEPTED' && (
                   <>
                     {r.peerHasConfirmed && (
-                      <span style={{ color: '#059669', fontWeight: 700, fontSize: '0.85rem' }}>
-                        ✓ Classmate confirmed
+                      <span className="confirm-status">
+                        <IconCheck /> Classmate confirmed
                       </span>
                     )}
                     {r.canConfirm && (
@@ -1047,8 +1094,8 @@ export function Requests() {
                       </button>
                     )}
                     {r.awaitingPeerConfirmation && (
-                      <span style={{ color: '#059669', background: '#ecfdf5', padding: '4px 10px', borderRadius: '99px', fontSize: '0.82rem', fontWeight: 600 }}>
-                        ✓ You confirmed · Awaiting peer
+                      <span className="confirm-badge">
+                        <IconCheck /> You confirmed · Awaiting peer
                       </span>
                     )}
                   </>
@@ -1078,19 +1125,43 @@ export function Chat() {
   const [msgs, setMsgs] = useState([]);
   const [text, setText] = useState('');
   const [error, setError] = useState('');
+  const [sending, setSending] = useState(false);
+  const [wsStatus, setWsStatus] = useState('connecting');
   const [showReport, setShowReport] = useState(false);
   const end = useRef(null);
 
-  const load = useCallback(() => {
+  const loadHistory = useCallback(() => {
     api(`/requests/${id}/messages`).then(setMsgs).catch((e) => setError(e.message));
   }, [id]);
 
   useEffect(() => {
+    const requestId = Number(id);
     api('/requests/' + id).then(setReq).catch((e) => setError(e.message));
-    load();
-    const t = setInterval(load, 4000);
-    return () => clearInterval(t);
-  }, [id, load]);
+    loadHistory();
+
+    chatSocket.joinRoom(requestId);
+    const unsubStatus = chatSocket.onStatusChange(setWsStatus);
+    const unsubMsgs = chatSocket.subscribe((event) => {
+      if (event.type === 'connected') {
+        loadHistory();
+      } else if (event.type === 'message:new' && Number(event.requestId) === requestId && event.message) {
+        setMsgs((prev) => {
+          if (prev.some((m) => m.id === event.message.id)) return prev;
+          return [...prev, event.message];
+        });
+      } else if (event.type === 'conversation:closed' && Number(event.requestId) === requestId) {
+        setReq((prev) => (prev ? { ...prev, status: event.status } : prev));
+      } else if (event.type === 'error' && Number(event.requestId) === requestId && !event.clientMessageId) {
+        setError(event.message || 'Chat connection error');
+      }
+    });
+
+    return () => {
+      unsubStatus();
+      unsubMsgs();
+      chatSocket.leaveRoom(requestId);
+    };
+  }, [id, loadHistory]);
 
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: 'smooth' });
@@ -1098,24 +1169,33 @@ export function Chat() {
 
   const send = async (e) => {
     e.preventDefault();
-    if (!text.trim()) return;
+    const trimmed = text.trim();
+    if (!trimmed || sending) return;
+    setError('');
+    setSending(true);
     try {
-      await api(`/requests/${id}/messages`, { method: 'POST', body: { body: text } });
+      const saved = await chatSocket.sendMessage(Number(id), trimmed);
       setText('');
-      load();
+      if (saved && saved.id) {
+        setMsgs((prev) => (prev.some((m) => m.id === saved.id) ? prev : [...prev, saved]));
+      }
     } catch (err) {
       setError(err.message);
+    } finally {
+      setSending(false);
     }
   };
 
   const peerId = req ? (user.id === req.buyerId ? req.sellerId : req.buyerId) : null;
   const peerName = req ? (user.id === req.buyerId ? req.sellerName : req.buyerName) : 'Classmate';
+  const statusLabel =
+    wsStatus === 'connected' ? 'Live' : wsStatus === 'connecting' ? 'Connecting...' : 'Reconnecting...';
 
   return (
     <div className="chat">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+      <div className="chat-header-row">
         <Link to="/requests" className="link" style={{ paddingLeft: 0 }}>
-          ← Back to Requests
+          Back to Requests
         </Link>
         {peerId && (
           <button
@@ -1127,7 +1207,15 @@ export function Chat() {
           </button>
         )}
       </div>
-      <h2>{req ? `${req.listingTitle} · ${peerName}` : 'Conversation'}</h2>
+      <div className="chat-title-row">
+        <h2>{req ? `${req.listingTitle} · ${peerName}` : 'Conversation'}</h2>
+        {req?.status === 'ACCEPTED' && (
+          <span className={`chat-status ${wsStatus}`}>
+            <span className="chat-status-dot" />
+            {statusLabel}
+          </span>
+        )}
+      </div>
       <p className="muted">Coordinate your meetup spot on campus. Cash or UPI payments are settled in person.</p>
 
       <div className="msgs">
@@ -1153,7 +1241,9 @@ export function Chat() {
             onChange={(e) => setText(e.target.value)}
             placeholder="Type a message to your classmate..."
           />
-          <button className="btn">Send</button>
+          <button className="btn" disabled={sending || !text.trim()}>
+            {sending ? 'Sending...' : 'Send'}
+          </button>
         </form>
       ) : (
         <p className="muted" style={{ textAlign: 'center' }}>This exchange conversation is completed or closed.</p>
@@ -1235,7 +1325,7 @@ export function VerifyEmail() {
           </div>
           <h2>Account Verified!</h2>
           <p className="ok">{message}</p>
-          <p className="muted">You now have complete access to buy, sell, rent, and lend on Campus Exchange.</p>
+          <p className="muted">You now have complete access to buy, sell, rent, and lend on CampusKart.</p>
           <Link to="/" className="btn" style={{ marginTop: '16px' }}>Start Exploring Marketplace</Link>
         </>
       )}
@@ -1415,7 +1505,7 @@ export function Login() {
 
   return (
     <form className="form narrow" onSubmit={submit}>
-      <h1>Sign In to Campus Exchange</h1>
+      <h1>Sign In to CampusKart</h1>
       <p className="muted">Access campus marketplace listings, requests, and private chats.</p>
       <label>
         University Email
@@ -1539,15 +1629,13 @@ export function Register() {
           </svg>
         </div>
         <h2>Verify Your University Email</h2>
-        <p style={{ margin: '14px 0', fontSize: '1.05rem', color: '#1e293b' }}>
+        <p style={{ margin: '14px 0', fontSize: '1.05rem', color: 'var(--ink-900)' }}>
           We have sent a verification link to <strong>{registeredEmail}</strong>.
         </p>
 
-        <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '16px 20px', margin: '20px 0', textAlign: 'left' }}>
-          <p style={{ fontWeight: 600, color: '#0f172a', marginBottom: '8px' }}>
-            To activate your student account:
-          </p>
-          <ol style={{ paddingLeft: '20px', margin: 0, color: '#475569', fontSize: '0.92rem', lineHeight: 1.6 }}>
+        <div className="verify-instructions">
+          <p>To activate your student account:</p>
+          <ol>
             <li>Open your Chitkara university email inbox (check Spam/Junk folder if not in Inbox).</li>
             <li>Click the <strong>Verify Email</strong> button inside the email.</li>
             <li>Once verified, sign in to access the campus marketplace.</li>
@@ -1577,7 +1665,7 @@ export function Register() {
 
   return (
     <form className="form narrow" onSubmit={submit}>
-      <h1>Join Campus Exchange</h1>
+      <h1>Join CampusKart</h1>
       <p className="muted">University email is required to maintain a trusted campus community.</p>
 
       <label>

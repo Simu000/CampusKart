@@ -56,7 +56,7 @@ async function sendViaBrevo(to, subject, html) {
       accept: 'application/json',
     },
     body: JSON.stringify({
-      sender: { name: process.env.APP_NAME || 'Campus Exchange', email: sender },
+      sender: { name: process.env.APP_NAME || 'CampusKart', email: sender },
       to: [{ email: to }],
       subject,
       htmlContent: html,
@@ -91,9 +91,10 @@ async function sendMail(to, subject, html) {
     return false;
   }
   try {
-    const sender = process.env.EMAIL_FROM || process.env.SMTP_USER || 'noreply@campusexchange.edu';
+    const sender = process.env.EMAIL_FROM || process.env.SMTP_USER || 'noreply@campuskart.edu';
+    const appName = process.env.APP_NAME || 'CampusKart';
     const info = await transporter.sendMail({
-      from: `"Campus Exchange" <${sender}>`,
+      from: `"${appName}" <${sender}>`,
       to,
       subject,
       html,
@@ -127,7 +128,7 @@ async function sendVerificationEmail(user) {
   const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').split(',')[0].trim();
   const link = `${frontendUrl}/verify-email?token=${rawToken}`;
 
-  const appName = process.env.APP_NAME || 'Campus Exchange';
+  const appName = process.env.APP_NAME || 'CampusKart';
   const sent = await sendMail(
     user.email,
     `[${appName}] Verify Your University Email`,
@@ -162,7 +163,7 @@ async function sendPasswordResetEmail(user) {
   const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').split(',')[0].trim();
   const link = `${frontendUrl}/reset-password?token=${rawToken}`;
 
-  const appName = process.env.APP_NAME || 'Campus Exchange';
+  const appName = process.env.APP_NAME || 'CampusKart';
   const sent = await sendMail(
     user.email,
     `[${appName}] Password Reset Request`,

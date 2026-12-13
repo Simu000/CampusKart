@@ -2,16 +2,12 @@
 const express = require('express');
 const pool = require('../db/pool');
 const { mongoose } = require('../db/mongo');
-const Message = require('../models/Message');
 const Conversation = require('../models/Conversation');
 const { authenticate } = require('../middleware/auth');
-const { isEitherBlocked } = require('../repositories/blockRepository');
 const {
-  NotFoundError,
-  BadRequestError,
-  UnauthorizedError,
-  ConflictError,
-} = require('../middleware/errors');
+  getMessagesForRequest,
+  sendMessageForRequest,
+} = require('../services/chatService');
 
 const router = express.Router();
 
@@ -85,41 +81,8 @@ router.get('/', authenticate, async (req, res, next) => {
 // GET /api/v1/conversations/:requestId/messages
 router.get('/:requestId/messages', authenticate, async (req, res, next) => {
   try {
-    const requestId = Number(req.params.requestId);
-    const reqResult = await pool.query('SELECT * FROM item_requests WHERE id = $1', [requestId]);
-    const itemReq = reqResult.rows[0];
-    if (!itemReq) throw new NotFoundError('Conversation not found');
-
-    if (req.userId !== Number(itemReq.buyer_id) && req.userId !== Number(itemReq.seller_id)) {
-      throw new NotFoundError('Conversation not found');
-    }
-
-    if (itemReq.status === 'PENDING' || itemReq.status === 'DECLINED') {
-      return res.status(403).json({
-        success: false,
-        message: 'Chat becomes accessible only after the seller accepts the request',
-      });
-    }
-
-    if (mongoose.connection.readyState === 1) {
-      const msgs = await Message.find({ requestId }).sort({ createdAt: 1 }).lean();
-      return res.json({
-        success: true,
-        data: msgs.map(m => ({
-          id: m._id.toString(),
-          requestId: m.requestId,
-          senderId: m.senderId,
-          senderName: m.senderName,
-          body: m.body,
-          createdAt: m.createdAt,
-        })),
-      });
-    }
-
-    return res.status(503).json({
-      success: false,
-      message: 'Private messaging is currently unavailable because MongoDB is not connected. Please configure MONGO_URI in backend/.env',
-    });
+    const data = await getMessagesForRequest(req.params.requestId, req.userId);
+    res.json({ success: true, data });
   } catch (err) {
     next(err);
   }
@@ -128,91 +91,11 @@ router.get('/:requestId/messages', authenticate, async (req, res, next) => {
 // POST /api/v1/conversations/:requestId/messages
 router.post('/:requestId/messages', authenticate, async (req, res, next) => {
   try {
-    const requestId = Number(req.params.requestId);
-    const reqResult = await pool.query('SELECT * FROM item_requests WHERE id = $1', [requestId]);
-    const itemReq = reqResult.rows[0];
-    if (!itemReq) throw new NotFoundError('Conversation not found');
-
-    if (req.userId !== Number(itemReq.buyer_id) && req.userId !== Number(itemReq.seller_id)) {
-      throw new NotFoundError('Conversation not found');
-    }
-
-    if (itemReq.status === 'PENDING' || itemReq.status === 'DECLINED') {
-      return res.status(403).json({
-        success: false,
-        message: 'Chat becomes accessible only after the seller accepts the request',
-      });
-    }
-
-    if (itemReq.status !== 'ACCEPTED') {
-      throw new ConflictError('Messaging is closed because this exchange is no longer active');
-    }
-
-    const blocked = await isEitherBlocked(itemReq.buyer_id, itemReq.seller_id);
-    if (blocked) {
-      throw new ConflictError('Messaging is restricted due to user blocking');
-    }
-
-    const { body } = req.body;
-    if (!body || !String(body).trim()) {
-      throw new BadRequestError('Message body cannot be empty');
-    }
-
-    const trimmedBody = String(body).trim();
-
-    const senderRes = await pool.query('SELECT full_name FROM users WHERE id = $1', [req.userId]);
-    const senderName = senderRes.rows[0]?.full_name || 'Student';
-
-    if (mongoose.connection.readyState !== 1) {
-      return res.status(503).json({
-        success: false,
-        message: 'Private messaging is currently unavailable because MongoDB is not connected. Please configure MONGO_URI in backend/.env',
-      });
-    }
-
-    const newMsg = await Message.create({
-      requestId,
-      senderId: req.userId,
-      senderName,
-      body: trimmedBody,
-    });
-
-    // Fetch listing title for the conversation summary
-    const listingRes = await pool.query('SELECT title FROM listings WHERE id = $1', [
-      itemReq.listing_id,
-    ]);
-    const listingTitle = listingRes.rows[0]?.title || '';
-
-    // Update or insert conversation record in MongoDB
-    await Conversation.findOneAndUpdate(
-      { requestId },
-      {
-        $set: {
-          listingId: Number(itemReq.listing_id),
-          listingTitle,
-          buyerId: Number(itemReq.buyer_id),
-          sellerId: Number(itemReq.seller_id),
-          lastMessage: trimmedBody.substring(0, 100),
-          lastMessageAt: new Date(),
-        },
-        $setOnInsert: {
-          createdAt: new Date(),
-        },
-      },
-      { upsert: true }
-    );
-
+    const data = await sendMessageForRequest(req.params.requestId, req.userId, req.body?.body);
     res.status(201).json({
       success: true,
       message: 'Message sent',
-      data: {
-        id: newMsg._id.toString(),
-        requestId: newMsg.requestId,
-        senderId: newMsg.senderId,
-        senderName: newMsg.senderName,
-        body: newMsg.body,
-        createdAt: newMsg.createdAt,
-      },
+      data,
     });
   } catch (err) {
     next(err);

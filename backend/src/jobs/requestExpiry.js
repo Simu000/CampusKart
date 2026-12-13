@@ -26,7 +26,7 @@ function startRequestExpiryJob() {
     }
   });
 
-  console.log('⏰ Request expiry task scheduled (fixed interval: 5 minutes)');
+  console.log('Request expiry task scheduled (fixed interval: 5 minutes)');
 }
 
 module.exports = { startRequestExpiryJob };

@@ -10,7 +10,7 @@ const clean = require('./clean');
 const { ensureIllustrations } = require('./illustrations');
 
 async function seed() {
-  console.log('🌱 Resetting & seeding CampusKart database with rich demo data...\n');
+  console.log('Resetting & seeding CampusKart database with rich demo data...\n');
 
   // 1. Wipe all existing data from PostgreSQL and MongoDB first
   await clean({ closeConnections: false });
@@ -589,11 +589,11 @@ async function seed() {
       }
       console.log(`   ✓ Created ${threads.length} MongoDB conversations and ${msgCount} chat messages`);
     } else {
-      console.warn('   ⚠️  MongoDB not connected; skipped MongoDB chat seeding');
+      console.warn('   MongoDB not connected; skipped MongoDB chat seeding');
     }
 
     console.log(`
-✅ Database wiped and seeded successfully!
+Database wiped and seeded successfully!
 
 Demo Credentials:
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -612,7 +612,7 @@ Suspended            vikram.singh@chitkara.edu.in    Student@123  Suspended by A
 `);
   } catch (err) {
     await client.query('ROLLBACK');
-    console.error('❌ Seeding failed:', err);
+    console.error('Seeding failed:', err);
     process.exit(1);
   } finally {
     client.release();

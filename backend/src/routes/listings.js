@@ -204,6 +204,26 @@ router.get('/:id', async (req, res, next) => {
   }
 });
 
+// ── Helper: Anti-spam & completeness check for listing text ───────────────────
+function validateListingText(cleanTitle, cleanDescription) {
+  if (cleanTitle.length < 3 || cleanTitle.length > 150) {
+    throw new BadRequestError('Title must be between 3 and 150 characters');
+  }
+  const alnumTitle = cleanTitle.replace(/[^a-zA-Z0-9]/g, '');
+  if (alnumTitle.length < 3 || /^([a-zA-Z0-9])\1+$/.test(alnumTitle)) {
+    throw new BadRequestError('Please enter a meaningful product title');
+  }
+
+  if (cleanDescription.length < 10) {
+    throw new BadRequestError('Description must be at least 10 characters');
+  }
+  const alnumDesc = cleanDescription.replace(/[^a-zA-Z0-9]/g, '');
+  const words = cleanDescription.split(/\s+/).filter(Boolean);
+  if (alnumDesc.length < 8 || words.length < 2 || /^([a-zA-Z0-9])\1+$/.test(alnumDesc)) {
+    throw new BadRequestError('Please provide a clear description with at least two words and pickup details');
+  }
+}
+
 // ── POST /api/v1/listings — Create new listing ────────────────────────────────
 router.post('/', authenticate, async (req, res, next) => {
   try {
@@ -248,13 +268,7 @@ router.post('/', authenticate, async (req, res, next) => {
       throw new BadRequestError('Required listing fields missing');
     }
 
-    if (cleanTitle.length < 3 || cleanTitle.length > 150) {
-      throw new BadRequestError('Title must be between 3 and 150 characters');
-    }
-
-    if (cleanDescription.length < 10) {
-      throw new BadRequestError('Description must be at least 10 characters');
-    }
+    validateListingText(cleanTitle, cleanDescription);
 
     if (!Number.isInteger(parsedCategoryId) || parsedCategoryId <= 0) {
       throw new BadRequestError('Please select a valid category');
@@ -313,6 +327,18 @@ router.post('/', authenticate, async (req, res, next) => {
       if (!validUrl) {
         throw new BadRequestError('Image URL must be a valid http or https URL');
       }
+    }
+
+    const duplicateCheck = await pool.query(
+      `SELECT id FROM listings
+       WHERE seller_id = $1 AND status = 'AVAILABLE'
+         AND LOWER(TRIM(title)) = LOWER($2)
+         AND LOWER(TRIM(description)) = LOWER($3)
+       LIMIT 1`,
+      [req.userId, cleanTitle, cleanDescription]
+    );
+    if (duplicateCheck.rows.length > 0) {
+      throw new ConflictError('You already have an active listing with this exact title and description');
     }
 
     const insertResult = await pool.query(
@@ -558,23 +584,28 @@ router.put('/:id', authenticate, async (req, res, next) => {
       priceBasis,
     } = req.body;
 
-    if (!title || !description || !itemCondition || !transactionType) {
+    const cleanTitle = typeof title === 'string' ? title.trim() : '';
+    const cleanDescription = typeof description === 'string' ? description.trim() : '';
+
+    if (!cleanTitle || !cleanDescription || !itemCondition || !transactionType) {
       throw new BadRequestError('Title, description, condition, and transaction type are required');
     }
 
+    validateListingText(cleanTitle, cleanDescription);
+
     const validConditions = ['NEW', 'LIKE_NEW', 'GOOD', 'FAIR'];
-    if (!validConditions.includes(itemCondition.toUpperCase())) {
+    if (!validConditions.includes(String(itemCondition).trim().toUpperCase())) {
       throw new BadRequestError('Invalid condition. Must be NEW, LIKE_NEW, GOOD, or FAIR');
     }
 
     const validTypes = ['SELL', 'RENT', 'LEND'];
-    if (!validTypes.includes(transactionType.toUpperCase())) {
+    if (!validTypes.includes(String(transactionType).trim().toUpperCase())) {
       throw new BadRequestError('Invalid transaction type. Must be SELL, RENT, or LEND');
     }
 
-    const qtyTotal = parseInt(quantity !== undefined ? quantity : listing.qty_total, 10);
-    if (isNaN(qtyTotal) || qtyTotal <= 0) {
-      throw new BadRequestError('Total quantity must be at least 1');
+    const qtyTotal = Number(quantity !== undefined ? quantity : listing.qty_total);
+    if (!Number.isInteger(qtyTotal) || qtyTotal <= 0) {
+      throw new BadRequestError('Total quantity must be a whole number of at least 1');
     }
 
     // Business rule: Cannot set total quantity below currently reserved quantity
@@ -615,7 +646,17 @@ router.put('/:id', authenticate, async (req, res, next) => {
       newStatus = 'AVAILABLE';
     }
 
-    const catId = categoryId ? parseInt(categoryId, 10) : listing.category_id;
+    const catId = categoryId ? Number(categoryId) : Number(listing.category_id);
+    if (!Number.isInteger(catId) || catId <= 0) {
+      throw new BadRequestError('Please select a valid category');
+    }
+    const catCheck = await pool.query(
+      'SELECT id FROM categories WHERE id = $1 AND active = TRUE',
+      [catId]
+    );
+    if (catCheck.rows.length === 0) {
+      throw new BadRequestError('Selected category does not exist');
+    }
 
     await pool.query(
       `UPDATE listings
@@ -624,11 +665,11 @@ router.put('/:id', authenticate, async (req, res, next) => {
            price_basis = $9, status = $10, updated_at = NOW()
        WHERE id = $11`,
       [
-        title.trim(),
+        cleanTitle,
         catId,
-        description.trim(),
-        itemCondition.toUpperCase(),
-        transactionType.toUpperCase(),
+        cleanDescription,
+        String(itemCondition).trim().toUpperCase(),
+        String(transactionType).trim().toUpperCase(),
         qtyTotal,
         newAvailable,
         parsedPrice,

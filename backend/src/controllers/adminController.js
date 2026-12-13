@@ -90,7 +90,7 @@ async function suspendUser(req, res, next) {
       targetId,
       'ACCOUNT_SUSPENDED',
       'Account Suspended',
-      'Your Campus Exchange account has been suspended. Contact campus support if you believe this is an error.',
+      'Your CampusKart account has been suspended. Contact campus support if you believe this is an error.',
       'USER',
       targetId
     );
@@ -126,7 +126,7 @@ async function reactivateUser(req, res, next) {
       targetId,
       'ACCOUNT_REACTIVATED',
       'Account Reactivated',
-      'Your Campus Exchange account has been reactivated. Welcome back!',
+      'Your CampusKart account has been reactivated. Welcome back!',
       'USER',
       targetId
     );

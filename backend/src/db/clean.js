@@ -6,7 +6,7 @@ const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
 
 async function clean({ closeConnections = true } = {}) {
-  console.log('🧹 Cleaning database: removing all existing data...');
+  console.log('Cleaning database: removing all existing data...');
   const client = await pool.connect();
 
   try {
@@ -61,13 +61,13 @@ async function clean({ closeConnections = true } = {}) {
       await Conversation.deleteMany({});
       console.log('   ✓ Wiped MongoDB conversations and messages collections');
     } else {
-      console.warn('   ⚠️  MongoDB not connected; skipped MongoDB cleanup');
+      console.warn('   MongoDB not connected; skipped MongoDB cleanup');
     }
 
-    console.log('✨ Database wipe completed successfully!');
+    console.log('Database wipe completed successfully!');
   } catch (err) {
     await client.query('ROLLBACK');
-    console.error('❌ Database cleanup failed:', err.message);
+    console.error('Database cleanup failed:', err.message);
     throw err;
   } finally {
     client.release();

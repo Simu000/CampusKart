@@ -1,4 +1,4 @@
-# Campus Exchange — University Student Marketplace
+# CampusKart — University Student Marketplace
 
 A university-exclusive student-to-student marketplace enabling verified students to **buy, sell, rent, and lend** items safely within their university campus.
 
@@ -11,7 +11,7 @@ A university-exclusive student-to-student marketplace enabling verified students
 
 ---
 
-## 🏗️ 4-Layer Architecture
+## 4-Layer Architecture
 
 ```
 backend/src/
@@ -61,7 +61,7 @@ backend/src/
 
 ---
 
-## 🚀 Quick Start
+## Quick Start
 
 ### Prerequisites
 - Node.js (v18+ or v20+)
@@ -118,7 +118,7 @@ npm run dev     # Starts Vite dev server on http://localhost:5173
 
 ---
 
-## 🔑 Demo Accounts (from `npm run db:seed`)
+## Demo Accounts (from `npm run db:seed`)
 
 | Role | Email | Password | Permissions |
 |------|-------|----------|-------------|
@@ -129,7 +129,7 @@ npm run dev     # Starts Vite dev server on http://localhost:5173
 
 ---
 
-## 📋 Features Implemented
+## Features Implemented
 
 1. **Authentication & Campus Verification**
    - University email domain restriction

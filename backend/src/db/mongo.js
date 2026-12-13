@@ -24,9 +24,9 @@ async function connectMongo() {
       serverSelectionTimeoutMS: 5000,
     });
     isConnected = true;
-    console.log(`✅ MongoDB connected successfully for Private Chat & Messaging (${safeHost(MONGO_URI)})`);
+    console.log(`MongoDB connected successfully for Private Chat & Messaging (${safeHost(MONGO_URI)})`);
   } catch (err) {
-    console.warn('⚠️  MongoDB connection warning:', err.message);
+    console.warn('MongoDB connection warning:', err.message);
     console.warn(`   Target host: ${safeHost(MONGO_URI)}`);
     console.warn('   To enable MongoDB for private messaging:');
     console.warn('   1. Ensure mongod is running locally (default: mongodb://localhost:27017/campus_exchange)');

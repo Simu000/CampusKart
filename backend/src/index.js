@@ -2,6 +2,7 @@
 require("dotenv").config();
 
 const express = require("express");
+const http = require("http");
 const cors = require("cors");
 const cookieParser = require("cookie-parser");
 const path = require("path");
@@ -12,6 +13,8 @@ const { connectMongo } = require("./db/mongo");
 const { ensureIllustrations } = require("./db/illustrations");
 const { errorHandler } = require("./middleware/errors");
 const { startRequestExpiryJob } = require("./jobs/requestExpiry");
+const { attachWebSocketServer, closeWebSocketServer } = require("./services/chatSocket");
+const { assertChatParticipant, sendMessageForRequest } = require("./services/chatService");
 const {
   generalLimiter,
   authLimiter,
@@ -79,7 +82,7 @@ app.use("/api/v1", generalLimiter);
 app.get("/health", (req, res) => {
   res.json({
     status: "ok",
-    app: process.env.APP_NAME || "Campus Exchange",
+    app: process.env.APP_NAME || "CampusKart",
     timestamp: new Date().toISOString(),
   });
 });
@@ -111,7 +114,7 @@ async function start() {
   try {
     const testConn = await pool.query("SELECT NOW()");
     console.log(
-      "✅ PostgreSQL connected successfully at:",
+      "PostgreSQL connected successfully at:",
       testConn.rows[0].now,
     );
 
@@ -140,11 +143,18 @@ async function start() {
   // Connect to MongoDB for Private Chat & Messaging
   await connectMongo();
 
-  const server = app.listen(PORT, () => {
+  const server = http.createServer(app);
+  attachWebSocketServer(server, {
+    assertChatParticipant,
+    sendMessageForRequest,
+  });
+
+  server.listen(PORT, () => {
     console.log(`
-Campus Exchange API (Node.js) is running!
+CampusKart API (Node.js) is running!
    Listening on : http://localhost:${PORT}
    API Base     : http://localhost:${PORT}/api/v1
+   WebSocket    : ws://localhost:${PORT}/ws
    Static Files : http://localhost:${PORT}/uploads
    Environment  : ${process.env.NODE_ENV || "development"}
    Frontend URL : ${process.env.FRONTEND_URL || "http://localhost:5173"}
@@ -156,7 +166,8 @@ Campus Exchange API (Node.js) is running!
 
   // Graceful shutdown
   const shutdown = async () => {
-    console.log("\nShutting down Campus Exchange API...");
+    console.log("\nShutting down CampusKart API...");
+    closeWebSocketServer();
     server.close(async () => {
       await pool.end();
       const { mongoose } = require("./db/mongo");

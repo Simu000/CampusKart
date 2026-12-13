@@ -4,6 +4,35 @@ const pool = require('../db/pool');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'campus_exchange_dev_secret_key_change_in_production_32chars';
 
+async function verifyAuthToken(token) {
+  if (!token) {
+    const err = new Error('Please sign in');
+    err.status = 401;
+    throw err;
+  }
+
+  let payload;
+  try {
+    payload = jwt.verify(token, JWT_SECRET);
+  } catch {
+    const err = new Error('Session expired or invalid. Please sign in again.');
+    err.status = 401;
+    throw err;
+  }
+
+  const userId = Number(payload.sub);
+  const userRes = await pool.query('SELECT id, status, role FROM users WHERE id = $1', [userId]);
+  const user = userRes.rows[0];
+
+  if (!user || user.status === 'SUSPENDED') {
+    const err = new Error(user ? 'This account is suspended.' : 'User account no longer exists.');
+    err.status = 401;
+    throw err;
+  }
+
+  return { userId, userRole: user.role };
+}
+
 /**
  * Extracts JWT from Authorization header or HTTP-only 'jwt_token' cookie.
  * Validates token and checks user status in database.
@@ -18,30 +47,13 @@ async function authenticate(req, res, next) {
     token = req.cookies.jwt_token;
   }
 
-  if (!token) {
-    return res.status(401).json({ success: false, message: 'Please sign in' });
-  }
-
   try {
-    const payload = jwt.verify(token, JWT_SECRET);
-    const userId = Number(payload.sub);
-
-    // Verify user exists and is active
-    const userRes = await pool.query('SELECT id, status, role FROM users WHERE id = $1', [userId]);
-    const user = userRes.rows[0];
-
-    if (!user || user.status === 'SUSPENDED') {
-      return res.status(401).json({
-        success: false,
-        message: user ? 'This account is suspended.' : 'User account no longer exists.',
-      });
-    }
-
+    const { userId, userRole } = await verifyAuthToken(token);
     req.userId = userId;
-    req.userRole = user.role;
+    req.userRole = userRole;
     next();
   } catch (err) {
-    return res.status(401).json({ success: false, message: 'Session expired or invalid. Please sign in again.' });
+    return res.status(err.status || 401).json({ success: false, message: err.message });
   }
 }
 
@@ -132,6 +144,7 @@ module.exports = {
   optionalAuth,
   requireAdmin,
   requireVerified,
+  verifyAuthToken,
   generateToken,
   attachAuthCookie,
   clearAuthCookie,

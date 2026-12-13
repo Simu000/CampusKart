@@ -202,4 +202,66 @@ describe('Marketplace Listings & Search APIs', () => {
     assert.equal(badImg.status, 400);
     assert.match(badImg.body.message, /valid http or https url/i);
   });
+
+  test('POST /api/v1/listings — Rejects single-character spam and duplicate listings', async () => {
+    const spamTitle = await request(app)
+      .post('/api/v1/listings')
+      .set('Authorization', `Bearer ${verifiedSeller.token}`)
+      .send({
+        title: 'aaaaa',
+        description: 'Valid description with enough details',
+        categoryId,
+        itemCondition: 'GOOD',
+        transactionType: 'SELL',
+        quantity: 1,
+        price: 100,
+      });
+    assert.equal(spamTitle.status, 400);
+
+    const spamDesc = await request(app)
+      .post('/api/v1/listings')
+      .set('Authorization', `Bearer ${verifiedSeller.token}`)
+      .send({
+        title: 'Valid Textbook Title',
+        description: 'aaaaaaaaaaaa',
+        categoryId,
+        itemCondition: 'GOOD',
+        transactionType: 'SELL',
+        quantity: 1,
+        price: 100,
+      });
+    assert.equal(spamDesc.status, 400);
+
+    const unique = `Unique AntiSpam Item ${Date.now()}`;
+    const first = await request(app)
+      .post('/api/v1/listings')
+      .set('Authorization', `Bearer ${verifiedSeller.token}`)
+      .send({
+        title: unique,
+        description: 'Pickup near central library desk',
+        categoryId,
+        itemCondition: 'GOOD',
+        transactionType: 'RENT',
+        quantity: 1,
+        price: 50,
+        priceBasis: 'PER_DAY',
+      });
+    assert.equal(first.status, 201);
+    createdListingIds.push(first.body.data.id);
+
+    const duplicate = await request(app)
+      .post('/api/v1/listings')
+      .set('Authorization', `Bearer ${verifiedSeller.token}`)
+      .send({
+        title: unique,
+        description: 'Pickup near central library desk',
+        categoryId,
+        itemCondition: 'GOOD',
+        transactionType: 'RENT',
+        quantity: 1,
+        price: 50,
+        priceBasis: 'PER_DAY',
+      });
+    assert.equal(duplicate.status, 409);
+  });
 });

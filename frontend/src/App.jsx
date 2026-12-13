@@ -116,12 +116,16 @@ function IconKey() {
   );
 }
 
-/* Campus "C" logo mark — no emoji */
-function BrandMark() {
+/* CampusKart logo — matches favicon.svg */
+function BrandLogo({ size = 34 }) {
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-      <text x="2" y="18" fontFamily="system-ui" fontSize="18" fontWeight="800" fill="white">C</text>
-    </svg>
+    <img
+      src="/favicon.svg"
+      alt="CampusKart logo"
+      width={size}
+      height={size}
+      className="brand-logo-img"
+    />
   );
 }
 
@@ -213,10 +217,8 @@ function Nav({ theme, toggleTheme }) {
     <header className="nav">
       <div className="wrap nav-in">
         <Link to={user ? '/browse' : '/'} className="brand">
-          <div className="brand-icon">
-            <BrandMark />
-          </div>
-          <span>Campus Exchange</span>
+          <BrandLogo size={34} />
+          <span>CampusKart</span>
         </Link>
         <nav>
           {user && (
@@ -339,55 +341,104 @@ function Protected({ children }) {
 }
 
 /* --------------------------------------------------------------------------
+   Footer
+   -------------------------------------------------------------------------- */
+function Footer() {
+  const { user } = useAuth();
+
+  return (
+    <footer className="site-footer">
+      <div className="wrap footer-in">
+        <div className="footer-brand-col">
+          <Link to={user ? '/browse' : '/'} className="brand footer-brand">
+            <BrandLogo size={28} />
+            <span>CampusKart</span>
+          </Link>
+          <p className="footer-desc">
+            Verified university student marketplace to buy, sell, rent, and lend essentials safely on campus.
+          </p>
+        </div>
+
+        <div className="footer-links-col">
+          <h4>Marketplace</h4>
+          <div className="footer-links">
+            <Link to="/browse">Browse Items</Link>
+            {user ? (
+              <>
+                <Link to="/sell">List an Item</Link>
+                <Link to="/my-listings">My Listings</Link>
+                <Link to="/requests">Requests</Link>
+                <Link to="/messages">Messages</Link>
+                <Link to="/profile/me">My Profile</Link>
+              </>
+            ) : (
+              <>
+                <Link to="/login">Sign In</Link>
+                <Link to="/register">Join Campus</Link>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+      <div className="footer-bottom">
+        <div className="wrap footer-bottom-in">
+          <span>CampusKart · Verified Campus Marketplace</span>
+          <span>Payments and handovers are settled directly in person on campus.</span>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+/* --------------------------------------------------------------------------
    Landing Page — shown to unauthenticated visitors at "/"
    -------------------------------------------------------------------------- */
 function LandingPage({ theme, toggleTheme }) {
   return (
-    <div className="landing-page">
-      <button className="theme-toggle landing-theme-btn" onClick={toggleTheme} title="Toggle theme" aria-label="Toggle theme">
-        {theme === 'dark' ? <IconSun /> : <IconMoon />}
-      </button>
+    <div className="app-shell">
+      <div className="landing-page">
+        <button className="theme-toggle landing-theme-btn" onClick={toggleTheme} title="Toggle theme" aria-label="Toggle theme">
+          {theme === 'dark' ? <IconSun /> : <IconMoon />}
+        </button>
 
-      <div className="landing-logo">
-        <div className="landing-logo-icon">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
-            <text x="3" y="19" fontFamily="system-ui" fontSize="18" fontWeight="800" fill="white">C</text>
-          </svg>
+        <div className="landing-logo">
+          <BrandLogo size={48} />
+          <span>CampusKart</span>
         </div>
-        <span>Campus Exchange</span>
-      </div>
 
-      <div className="landing-hero">
-        <h1>Your campus marketplace, built for students</h1>
-        <p>Buy, sell, rent, and borrow items securely within your university. Only verified Chitkara students can join.</p>
-      </div>
-
-      <div className="landing-actions">
-        <Link to="/register" className="landing-btn-primary">
-          Join Campus
-        </Link>
-        <div className="landing-divider">or</div>
-        <Link to="/login" className="landing-btn-secondary">
-          Sign In
-        </Link>
-      </div>
-
-      <div className="landing-trust">
-        <div className="landing-trust-item">
-          <span className="landing-trust-num">100%</span>
-          <span className="landing-trust-label">Verified students only</span>
+        <div className="landing-hero">
+          <h1>Your campus marketplace, built for students</h1>
+          <p>Buy, sell, rent, and borrow items securely within your university. Only verified Chitkara students can join.</p>
         </div>
-        <div className="landing-trust-item" style={{ width: 1, height: 36, background: 'var(--border)' }} />
-        <div className="landing-trust-item">
-          <span className="landing-trust-num">Free</span>
-          <span className="landing-trust-label">No listing fees</span>
+
+        <div className="landing-actions">
+          <Link to="/register" className="landing-btn-primary">
+            Join Campus
+          </Link>
+          <div className="landing-divider">or</div>
+          <Link to="/login" className="landing-btn-secondary">
+            Sign In
+          </Link>
         </div>
-        <div className="landing-trust-item" style={{ width: 1, height: 36, background: 'var(--border)' }} />
-        <div className="landing-trust-item">
-          <span className="landing-trust-num">Secure</span>
-          <span className="landing-trust-label">Campus-only community</span>
+
+        <div className="landing-trust">
+          <div className="landing-trust-item">
+            <span className="landing-trust-num">100%</span>
+            <span className="landing-trust-label">Verified students only</span>
+          </div>
+          <div className="landing-trust-item" style={{ width: 1, height: 36, background: 'var(--border)' }} />
+          <div className="landing-trust-item">
+            <span className="landing-trust-num">Free</span>
+            <span className="landing-trust-label">No listing fees</span>
+          </div>
+          <div className="landing-trust-item" style={{ width: 1, height: 36, background: 'var(--border)' }} />
+          <div className="landing-trust-item">
+            <span className="landing-trust-num">Secure</span>
+            <span className="landing-trust-label">Campus-only community</span>
+          </div>
         </div>
       </div>
+      <Footer />
     </div>
   );
 }
@@ -415,10 +466,10 @@ export default function App() {
         />
         {/* All other routes get the full Nav layout */}
         <Route path="/*" element={
-          <>
+          <div className="app-shell">
             <VerificationBanner />
             <Nav theme={theme} toggleTheme={toggleTheme} />
-            <main className="wrap">
+            <main className="wrap app-main">
               <Routes>
                 <Route path="/browse" element={<Browse />} />
                 <Route path="/listing/:id" element={<ListingDetail />} />
@@ -448,8 +499,9 @@ export default function App() {
                 />
               </Routes>
             </main>
+            <Footer />
             <MobileNav />
-          </>
+          </div>
         } />
       </Routes>
     </>

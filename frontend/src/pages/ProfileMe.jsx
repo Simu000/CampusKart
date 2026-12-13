@@ -110,7 +110,7 @@ export default function ProfileMe() {
             height: 80,
             borderRadius: '50%',
             overflow: 'hidden',
-            background: 'var(--brand-100)',
+            background: 'linear-gradient(135deg, var(--brand-500), var(--brand-700))',
             display: 'grid',
             placeItems: 'center',
             fontSize: '2rem',

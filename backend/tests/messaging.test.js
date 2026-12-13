@@ -1,7 +1,10 @@
 // tests/messaging.test.js — Private Messaging & Access Control Test Suite
 const { test, describe, after, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { app, pool, request, createTestUser, cleanupUser } = require('./helpers');
+const { WebSocket } = require('ws');
+const { app, pool, request, ensureServer, createTestUser, cleanupUser } = require('./helpers');
+const { attachWebSocketServer, closeWebSocketServer } = require('../src/services/chatSocket');
+const { assertChatParticipant, sendMessageForRequest } = require('../src/services/chatService');
 
 describe('Private Messaging & Access Control APIs', () => {
   let seller;
@@ -45,9 +48,13 @@ describe('Private Messaging & Access Control APIs', () => {
       [listingId, buyer.user.id, seller.user.id]
     );
     acceptedRequestId = acceptedReqRes.rows[0].id;
+
+    const { testServer } = ensureServer();
+    attachWebSocketServer(testServer, { assertChatParticipant, sendMessageForRequest });
   });
 
   after(async () => {
+    closeWebSocketServer();
     try {
       const Message = require('../src/models/Message');
       await Message.deleteMany({ requestId: { $in: [pendingRequestId, acceptedRequestId] } });
@@ -137,5 +144,83 @@ describe('Private Messaging & Access Control APIs', () => {
     assert.equal(res.status, 200);
     assert.equal(res.body.success, true);
     assert.ok(Array.isArray(res.body.data));
+  });
+
+  test('WebSocket /ws — Rejects unauthenticated connection and delivers messages in real time', async () => {
+    const { serverPort } = ensureServer();
+
+    // 1. Unauthenticated connection must fail
+    await assert.rejects(
+      () =>
+        new Promise((resolve, reject) => {
+          const badWs = new WebSocket(`ws://127.0.0.1:${serverPort}/ws`);
+          badWs.on('open', () => {
+            badWs.close();
+            resolve();
+          });
+          badWs.on('error', reject);
+          badWs.on('unexpected-response', (_req, res) => {
+            reject(new Error(`HTTP ${res.statusCode}`));
+          });
+        }),
+      /401|HTTP 401/
+    );
+
+    // 2. Connect buyer and seller via WebSocket
+    const connectClient = (token) =>
+      new Promise((resolve, reject) => {
+        const ws = new WebSocket(`ws://127.0.0.1:${serverPort}/ws?token=${encodeURIComponent(token)}`);
+        ws.once('open', () => resolve(ws));
+        ws.once('error', reject);
+      });
+
+    const buyerWs = await connectClient(buyer.token);
+    const sellerWs = await connectClient(seller.token);
+
+    try {
+      const waitForType = (ws, targetType) =>
+        new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error(`Timed out waiting for ${targetType}`)), 3000);
+          const handler = (raw) => {
+            const data = JSON.parse(String(raw));
+            if (data.type === targetType || data.type === 'error') {
+              clearTimeout(timer);
+              ws.off('message', handler);
+              resolve(data);
+            }
+          };
+          ws.on('message', handler);
+        });
+
+      const sellerJoined = waitForType(sellerWs, 'joined');
+      sellerWs.send(JSON.stringify({ type: 'join', requestId: acceptedRequestId }));
+      const joinAck = await sellerJoined;
+      assert.equal(joinAck.type, 'joined');
+
+      const buyerJoined = waitForType(buyerWs, 'joined');
+      buyerWs.send(JSON.stringify({ type: 'join', requestId: acceptedRequestId }));
+      assert.equal((await buyerJoined).type, 'joined');
+
+      const sellerReceives = waitForType(sellerWs, 'message:new');
+      const buyerError = waitForType(buyerWs, 'error');
+      buyerWs.send(
+        JSON.stringify({
+          type: 'message:send',
+          requestId: acceptedRequestId,
+          body: 'Real-time WebSocket check!',
+          clientMessageId: 'test-1',
+        })
+      );
+      const evt = await Promise.race([sellerReceives, buyerError]);
+      if (evt.type === 'error') {
+        assert.match(evt.message, /MongoDB/i);
+      } else {
+        assert.equal(evt.type, 'message:new');
+        assert.equal(evt.message.body, 'Real-time WebSocket check!');
+      }
+    } finally {
+      buyerWs.close();
+      sellerWs.close();
+    }
   });
 });

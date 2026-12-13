@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { api } from './api';
+import { chatSocket } from './services/chatSocket';
 
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
@@ -60,6 +61,7 @@ export function AuthProvider({ children }) {
     try {
       await api('/auth/logout', { method: 'POST' });
     } catch (ignored) {}
+    chatSocket.disconnect();
     localStorage.removeItem('token');
     setUser(null);
   };

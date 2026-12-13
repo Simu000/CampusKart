@@ -182,7 +182,7 @@ async function handleVerifyEmail(req, res, next) {
 
       return res.json({
         success: true,
-        message: 'Your university email is verified! You now have full access to Campus Exchange.',
+        message: 'Your university email is verified! You now have full access to CampusKart.',
         data: {
           ...toUserSummaryDto(user),
           token,

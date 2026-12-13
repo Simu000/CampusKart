@@ -2,6 +2,23 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth.jsx';
+import { chatSocket } from '../services/chatSocket.js';
+
+function MessageBubbleIcon() {
+  return (
+    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </svg>
+  );
+}
+
+function ItemTagIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+    </svg>
+  );
+}
 
 export default function Messages() {
   const { user } = useAuth();
@@ -20,16 +37,36 @@ export default function Messages() {
       .finally(() => {
         setLoading(false);
       });
+
+    const unsub = chatSocket.subscribe((event) => {
+      if (event.type === 'message:new' && event.conversation) {
+        setConversations((prev) => {
+          const idx = prev.findIndex((c) => Number(c.requestId) === Number(event.requestId));
+          if (idx === -1) {
+            return [event.conversation, ...prev];
+          }
+          const updated = { ...prev[idx], ...event.conversation };
+          const rest = prev.filter((_, i) => i !== idx);
+          return [updated, ...rest];
+        });
+      } else if (event.type === 'conversation:new' && event.conversation) {
+        setConversations((prev) => {
+          const exists = prev.some((c) => Number(c.requestId) === Number(event.conversation.requestId));
+          if (exists) return prev;
+          return [event.conversation, ...prev];
+        });
+      }
+    });
+
+    return unsub;
   }, []);
 
   return (
-    <div style={{ maxWidth: '800px', margin: '0 auto', padding: '24px 16px' }}>
-      <div style={{ marginBottom: '24px' }}>
-        <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--text, #111827)' }}>
-          Private Messages
-        </h1>
+    <div className="messages-page">
+      <div className="messages-header">
+        <h1>Private Messages</h1>
         <p className="muted">
-          Active conversations for your accepted marketplace requests (powered by MongoDB).
+          Real-time conversations for your accepted marketplace requests.
         </p>
       </div>
 
@@ -38,19 +75,12 @@ export default function Messages() {
       {loading && <p className="muted">Loading conversations...</p>}
 
       {!loading && conversations.length === 0 && (
-        <div
-          className="state"
-          style={{
-            textAlign: 'center',
-            padding: '48px 16px',
-            background: '#fff',
-            borderRadius: '12px',
-            border: '1px solid var(--border, #e5e7eb)',
-          }}
-        >
-          <div style={{ fontSize: '2.5rem', marginBottom: '12px' }}>💬</div>
-          <h3 style={{ fontWeight: 700, marginBottom: '8px' }}>No Active Conversations</h3>
-          <p className="muted" style={{ maxWidth: '420px', margin: '0 auto 16px' }}>
+        <div className="state messages-empty">
+          <div className="messages-empty-icon">
+            <MessageBubbleIcon />
+          </div>
+          <h3>No Active Conversations</h3>
+          <p className="muted">
             Private chat unlocks as soon as an item request is accepted by the seller.
           </p>
           <Link to="/requests" className="btn">
@@ -59,7 +89,7 @@ export default function Messages() {
         </div>
       )}
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <div className="messages-list">
         {conversations.map((c) => {
           const isBuyer = user?.id === c.buyerId;
           const peerName = isBuyer ? c.sellerName : c.buyerName;
@@ -77,84 +107,22 @@ export default function Messages() {
             <Link
               key={c.id || c.requestId}
               to={`/chat/${c.requestId}`}
-              style={{
-                display: 'block',
-                background: '#fff',
-                padding: '16px 20px',
-                borderRadius: '10px',
-                border: '1px solid var(--border, #e5e7eb)',
-                textDecoration: 'none',
-                color: 'inherit',
-                transition: 'box-shadow 0.15s ease, border-color 0.15s ease',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = 'var(--primary, #2563eb)';
-                e.currentTarget.style.boxShadow = '0 4px 12px rgba(0,0,0,0.06)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = 'var(--border, #e5e7eb)';
-                e.currentTarget.style.boxShadow = 'none';
-              }}
+              className="conversation-card"
             >
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: '6px',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span
-                    style={{
-                      fontWeight: 700,
-                      fontSize: '1.05rem',
-                      color: 'var(--text, #111827)',
-                    }}
-                  >
-                    {peerName}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: '0.75rem',
-                      background: '#f3f4f6',
-                      color: '#4b5563',
-                      padding: '2px 8px',
-                      borderRadius: '12px',
-                      fontWeight: 600,
-                    }}
-                  >
-                    {roleBadge}
-                  </span>
+              <div className="conversation-top">
+                <div className="conversation-peer">
+                  <span className="conversation-name">{peerName}</span>
+                  <span className="role-badge">{roleBadge}</span>
                 </div>
-                {timeStr && (
-                  <span style={{ fontSize: '0.8rem', color: 'var(--muted, #6b7280)' }}>
-                    {timeStr}
-                  </span>
-                )}
+                {timeStr && <span className="conversation-time">{timeStr}</span>}
               </div>
 
-              <div
-                style={{
-                  fontWeight: 600,
-                  color: 'var(--primary, #2563eb)',
-                  fontSize: '0.9rem',
-                  marginBottom: '4px',
-                }}
-              >
-                📦 {c.listingTitle}
+              <div className="conversation-listing">
+                <ItemTagIcon />
+                <span>{c.listingTitle}</span>
               </div>
 
-              <p
-                style={{
-                  margin: 0,
-                  fontSize: '0.9rem',
-                  color: 'var(--muted, #6b7280)',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
+              <p className="conversation-preview">
                 {c.lastMessage ? c.lastMessage : 'Tap to open chat and coordinate exchange...'}
               </p>
             </Link>

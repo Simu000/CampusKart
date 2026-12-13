@@ -66,16 +66,55 @@ export default function EditListing() {
     e.preventDefault();
     setError('');
     setSuccess('');
+
+    const title = f.title.trim();
+    const description = f.description.trim();
+    const qty = Number(f.quantity);
+
+    if (title.length < 3 || title.length > 150) {
+      return setError('Please enter a product title (3 to 150 characters).');
+    }
+    const alnumTitle = title.replace(/[^a-zA-Z0-9]/g, '');
+    if (alnumTitle.length < 3 || /^([a-zA-Z0-9])\1+$/.test(alnumTitle)) {
+      return setError('Please enter a meaningful product title.');
+    }
+    if (!f.categoryId) {
+      return setError('Please select a category.');
+    }
+    if (!f.itemCondition) {
+      return setError('Please select the item condition.');
+    }
+    if (description.length < 10) {
+      return setError('Please enter a description (at least 10 characters).');
+    }
+    const alnumDesc = description.replace(/[^a-zA-Z0-9]/g, '');
+    const words = description.split(/\s+/).filter(Boolean);
+    if (alnumDesc.length < 8 || words.length < 2 || /^([a-zA-Z0-9])\1+$/.test(alnumDesc)) {
+      return setError('Please provide a clear description with at least two words and pickup details.');
+    }
+    if (!Number.isInteger(qty) || qty < 1) {
+      return setError('Please enter a valid whole-number quantity of at least 1.');
+    }
+    if (f.transactionType !== 'LEND') {
+      const price = Number(f.price);
+      if (!String(f.price).trim() || !Number.isFinite(price) || price <= 0) {
+        return setError('Please enter a valid price greater than 0.');
+      }
+    }
+    if (f.transactionType === 'RENT' && !['PER_DAY', 'PER_WEEK', 'PER_MONTH'].includes(f.priceBasis)) {
+      return setError('Please select a rental pricing basis.');
+    }
+
     setSubmitting(true);
 
     try {
       const payload = {
-        title: f.title.trim(),
+        title,
         categoryId: parseInt(f.categoryId, 10),
-        description: f.description.trim(),
+        description,
         itemCondition: f.itemCondition,
         transactionType: f.transactionType,
-        quantity: parseInt(f.quantity, 10),
+        quantity: qty,
         price: f.transactionType === 'LEND' ? 0 : parseFloat(f.price),
         priceBasis: f.transactionType === 'RENT' ? f.priceBasis : 'NONE',
       };
@@ -140,7 +179,7 @@ export default function EditListing() {
 
       <label>
         Product Title *
-        <input required value={f.title} onChange={up('title')} placeholder="e.g. Arduino Uno R3" />
+        <input required minLength={3} maxLength={150} value={f.title} onChange={up('title')} placeholder="e.g. Arduino Uno R3" />
       </label>
 
       <div className="grid2">
@@ -156,7 +195,8 @@ export default function EditListing() {
 
         <label>
           Condition *
-          <select value={f.itemCondition} onChange={up('itemCondition')}>
+          <select required value={f.itemCondition} onChange={up('itemCondition')}>
+            <option value="">Select condition...</option>
             <option value="NEW">New (Unopened / Unused)</option>
             <option value="LIKE_NEW">Like New</option>
             <option value="GOOD">Good condition</option>
@@ -170,6 +210,7 @@ export default function EditListing() {
         <textarea
           rows={4}
           required
+          minLength={10}
           value={f.description}
           onChange={up('description')}
           placeholder="Describe condition, reason for selling/renting, what components are included..."
@@ -233,7 +274,8 @@ export default function EditListing() {
       {f.transactionType === 'RENT' && (
         <label>
           Rental Basis *
-          <select value={f.priceBasis} onChange={up('priceBasis')}>
+          <select required value={f.priceBasis} onChange={up('priceBasis')}>
+            <option value="">Select rental period...</option>
             <option value="PER_DAY">Per day</option>
             <option value="PER_WEEK">Per week</option>
             <option value="PER_MONTH">Per month</option>

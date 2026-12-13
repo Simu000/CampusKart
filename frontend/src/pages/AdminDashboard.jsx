@@ -5,6 +5,43 @@ import { useAuth } from '../auth.jsx';
 import { adminApi } from '../services/adminApi.js';
 import { api } from '../api.js';
 
+// ── SVG Icon helpers (no emojis) ────────────────────────────────────────────
+function AdminSvg({ children, size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+      {children}
+    </svg>
+  );
+}
+
+const IconShield = () => (
+  <AdminSvg size={18}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></AdminSvg>
+);
+const IconOverview = () => (
+  <AdminSvg size={17}><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></AdminSvg>
+);
+const IconUsers = () => (
+  <AdminSvg size={17}><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></AdminSvg>
+);
+const IconCheckCircle = () => (
+  <AdminSvg size={17}><polyline points="20 6 9 17 4 12"/></AdminSvg>
+);
+const IconBox = () => (
+  <AdminSvg size={17}><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></AdminSvg>
+);
+const IconAlert = () => (
+  <AdminSvg size={17}><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></AdminSvg>
+);
+const IconClipboard = () => (
+  <AdminSvg size={17}><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></AdminSvg>
+);
+const IconTag = () => (
+  <AdminSvg size={17}><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></AdminSvg>
+);
+const IconAward = () => (
+  <AdminSvg size={17}><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></AdminSvg>
+);
+
 // ── Shared helper components ──────────────────────────────────────────────────
 const Err = ({ msg }) => (msg ? <p className="error" role="alert">{msg}</p> : null);
 const Ok = ({ msg }) => (msg ? <p className="ok">{msg}</p> : null);
@@ -38,12 +75,12 @@ function AdminOverview() {
   if (!data) return <p className="muted">Loading dashboard...</p>;
 
   const stats = [
-    { label: 'Total Users', value: data.totalUsers, icon: '👤' },
-    { label: 'Verified Students', value: data.verifiedUsers, icon: '✓' },
-    { label: 'Active Listings', value: data.activeListings, icon: '📦' },
-    { label: 'Pending Reports', value: data.pendingReports, icon: '🚨' },
-    { label: 'Total Requests', value: data.totalRequests, icon: '📋' },
-    { label: 'Completed Exchanges', value: data.completedExchanges, icon: '🎉' },
+    { label: 'Total Users', value: data.totalUsers, icon: <IconUsers /> },
+    { label: 'Verified Students', value: data.verifiedUsers, icon: <IconCheckCircle /> },
+    { label: 'Active Listings', value: data.activeListings, icon: <IconBox /> },
+    { label: 'Pending Reports', value: data.pendingReports, icon: <IconAlert /> },
+    { label: 'Total Requests', value: data.totalRequests, icon: <IconClipboard /> },
+    { label: 'Completed Exchanges', value: data.completedExchanges, icon: <IconAward /> },
   ];
 
   return (
@@ -132,7 +169,7 @@ function AdminUsers() {
                 <tr key={u.id}>
                   <td><Link to={`/profile/${u.id}`} target="_blank">{u.fullName}</Link></td>
                   <td style={{ fontSize: '0.82rem' }}>{u.email}</td>
-                  <td>{u.verified ? '✓' : '✗'}</td>
+                  <td>{u.verified ? 'Yes' : 'No'}</td>
                   <td><span className={u.role === 'ADMIN' ? 'badge-admin' : ''}>{u.role}</span></td>
                   <td><StatusBadge s={u.status} /></td>
                   <td style={{ fontSize: '0.82rem' }}>{new Date(u.createdAt).toLocaleDateString()}</td>
@@ -159,9 +196,9 @@ function AdminUsers() {
             </tbody>
           </table>
           <div className="pager">
-            <button className="btn ghost" disabled={page === 0} onClick={() => setPage(p => p - 1)}>← Prev</button>
+            <button className="btn ghost" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Prev</button>
             <span className="muted">Page {page + 1}</span>
-            <button className="btn ghost" disabled={data.items?.length < 20} onClick={() => setPage(p => p + 1)}>Next →</button>
+            <button className="btn ghost" disabled={data.items?.length < 20} onClick={() => setPage(p => p + 1)}>Next</button>
           </div>
         </div>
       )}
@@ -248,9 +285,9 @@ function AdminListings() {
             </tbody>
           </table>
           <div className="pager">
-            <button className="btn ghost" disabled={page === 0} onClick={() => setPage(p => p - 1)}>← Prev</button>
+            <button className="btn ghost" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Prev</button>
             <span className="muted">Page {page + 1}</span>
-            <button className="btn ghost" disabled={data.items?.length < 20} onClick={() => setPage(p => p + 1)}>Next →</button>
+            <button className="btn ghost" disabled={data.items?.length < 20} onClick={() => setPage(p => p + 1)}>Next</button>
           </div>
         </div>
       )}
@@ -370,9 +407,9 @@ function AdminReports() {
             </tbody>
           </table>
           <div className="pager">
-            <button className="btn ghost" disabled={page === 0} onClick={() => setPage(p => p - 1)}>← Prev</button>
+            <button className="btn ghost" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Prev</button>
             <span className="muted">Page {page + 1}</span>
-            <button className="btn ghost" disabled={data.items?.length < 20} onClick={() => setPage(p => p + 1)}>Next →</button>
+            <button className="btn ghost" disabled={data.items?.length < 20} onClick={() => setPage(p => p + 1)}>Next</button>
           </div>
         </div>
       )}
@@ -517,14 +554,17 @@ export default function AdminDashboard() {
   return (
     <div className="admin-layout">
       <aside className="admin-sidebar">
-        <div className="admin-brand">🛡️ Admin Panel</div>
+        <div className="admin-brand" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <IconShield />
+          <span>Admin Panel</span>
+        </div>
         <nav>
-          <NavLink to="/admin" end>📊 Overview</NavLink>
-          <NavLink to="/admin/users">👤 Users</NavLink>
-          <NavLink to="/admin/listings">📦 Listings</NavLink>
-          <NavLink to="/admin/reports">🚨 Reports</NavLink>
-          <NavLink to="/admin/categories">🏷️ Categories</NavLink>
-          <NavLink to="/admin/audit">📋 Audit Logs</NavLink>
+          <NavLink to="/admin" end><IconOverview /> Overview</NavLink>
+          <NavLink to="/admin/users"><IconUsers /> Users</NavLink>
+          <NavLink to="/admin/listings"><IconBox /> Listings</NavLink>
+          <NavLink to="/admin/reports"><IconAlert /> Reports</NavLink>
+          <NavLink to="/admin/categories"><IconTag /> Categories</NavLink>
+          <NavLink to="/admin/audit"><IconClipboard /> Audit Logs</NavLink>
         </nav>
       </aside>
       <main className="admin-content">

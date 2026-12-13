@@ -1,4 +1,4 @@
-// Centralized API Client — Campus Exchange
+// Centralized API Client — CampusKart
 // Supports JSON envelopes, HTTP-only Cookie authentication, and Bearer token fallback.
 const BASE = '/api/v1';
 
