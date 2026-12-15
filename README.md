@@ -91,7 +91,7 @@ DB_PASSWORD=your_password_here
 MONGO_URI=mongodb://localhost:27017/campus_exchange
 
 JWT_SECRET=super_secret_jwt_key_at_least_32_characters_long
-UNIVERSITY_EMAIL_DOMAINS=university.edu
+UNIVERSITY_EMAIL_DOMAINS=chitkara.edu.in
 FRONTEND_URL=http://localhost:5173
 ```
 
